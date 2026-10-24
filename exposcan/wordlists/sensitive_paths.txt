@@ -1,0 +1,65 @@
+# Diccionario de rutas sensibles para ExpoScan
+# Una ruta por linea. Las lineas que empiezan por # y las vacias se ignoran.
+# Fuente de inspiracion: patrones habituales de exposicion (SecLists y experiencia de auditoria).
+
+# --- Control de versiones ---
+.git/HEAD
+.git/config
+.git/index
+.git/logs/HEAD
+.gitignore
+.svn/entries
+.hg/store
+
+# --- Ficheros de configuracion y entorno ---
+.env
+.env.local
+.env.backup
+.env.dev
+.env.prod
+config.php.bak
+wp-config.php.bak
+settings.py.bak
+application.yml
+config.json
+docker-compose.yml
+.dockerenv
+Dockerfile
+.aws/credentials
+.npmrc
+.htpasswd
+.htaccess
+
+# --- Copias de seguridad ---
+backup.zip
+backup.tar.gz
+backup.sql
+db.sql
+dump.sql
+database.sql
+site.tar.gz
+www.zip
+public_html.zip
+index.php.bak
+index.html.bak
+old.zip
+
+# --- Logs y depuracion ---
+debug.log
+error_log
+error.log
+phpinfo.php
+info.php
+test.php
+server-status
+.DS_Store
+
+# --- Paneles y rutas administrativas ---
+admin/
+administrator/
+login/
+phpmyadmin/
+adminer.php
+wp-admin/
+.well-known/security.txt
+robots.txt

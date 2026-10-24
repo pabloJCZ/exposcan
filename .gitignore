@@ -1,0 +1,17 @@
+# Entornos y cache de Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# Configuracion local con secretos (NUNCA subir)
+.env
+
+# Salidas de ejecucion
+resultado/
+*.log
+lab/www/
+
+# Sistema
+.DS_Store
