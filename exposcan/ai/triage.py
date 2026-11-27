@@ -27,6 +27,7 @@ SECRET_PATTERNS = {
     "token tipo Bearer/JWT": re.compile(r"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"),
     "clave de API generica": re.compile(r"(?i)(api[_-]?key|secret|token)\s*[=:]\s*['\"]?[A-Za-z0-9_\-]{16,}"),
     "credencial en URL": re.compile(r"[a-z]+://[^/\s:@]+:[^/\s:@]+@"),
+    "hash de contrasena": re.compile(r"\$(?:apr1|2[aby]|1|5|6)\$[^\s:]+"),
     "contrasena en variable": re.compile(r"(?i)(password|passwd|pwd|db_pass)\s*[=:]\s*\S+"),
 }
 

@@ -15,3 +15,4 @@ lab/www/
 
 # Sistema
 .DS_Store
+lab/mock_ollama_recibido.jsonl
