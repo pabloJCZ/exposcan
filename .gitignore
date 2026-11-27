@@ -16,3 +16,5 @@ lab/www/
 # Sistema
 .DS_Store
 lab/mock_ollama_recibido.jsonl
+validacion_llm/offline/
+validacion_llm/llm/

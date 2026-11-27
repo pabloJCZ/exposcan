@@ -17,7 +17,7 @@ from urllib3.util.retry import Retry
 
 # User-Agent identificable: en una auditoria autorizada es buena practica que
 # el trafico sea atribuible y no se intente camuflar como un navegador real.
-DEFAULT_UA = "ExpoScan/1.0 (+auditoria-autorizada)"
+DEFAULT_UA = "ExpoScan/1.1 (+auditoria-autorizada)"
 
 
 @dataclass
