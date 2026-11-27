@@ -30,10 +30,10 @@ def write_csv(path: str, findings: List[Finding]) -> None:
     with open(path, "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
         w.writerow(["severidad", "categoria", "ruta", "url", "http",
-                    "confianza", "motivo", "notas_ia"])
+                    "confianza", "motivo", "notas_ia", "origen_ia"])
         for f in _sorted(findings):
             w.writerow([f.severity, f.category, f.path, f.url, f.status,
-                        f.confidence, f.reason, f.ai_notes])
+                        f.confidence, f.reason, f.ai_notes, f.ai_source])
 
 
 def build_payload(target: str, findings: List[Finding],
@@ -73,6 +73,7 @@ def write_html(path: str, payload: dict) -> None:
 <td>{h['status']}</td>
 <td>{h['confidence']}</td>
 <td>{html.escape(h['ai_notes'])}</td>
+<td class="mono">{html.escape(h.get('ai_source', ''))}</td>
 </tr>"""
 
     hdr_rows = ""
@@ -121,8 +122,8 @@ pre{{white-space:pre-wrap}}
 <main>
 <div class="card"><h2>Resumen</h2><p>{f['resumen']['total_hallazgos']} hallazgo(s).</p><p>{chips or 'Sin hallazgos.'}</p></div>
 <div class="card"><h2>Hallazgos</h2><table>
-<tr><th>Severidad</th><th>Categoria</th><th>Ruta</th><th>HTTP</th><th>Confianza</th><th>Notas IA</th></tr>
-{rows or '<tr><td colspan=6>Ninguno</td></tr>'}</table></div>
+<tr><th>Severidad</th><th>Categoria</th><th>Ruta</th><th>HTTP</th><th>Confianza</th><th>Notas IA</th><th>Origen</th></tr>
+{rows or '<tr><td colspan=7>Ninguno</td></tr>'}</table></div>
 {f'<div class="card"><h2>Cabeceras y TLS</h2><table><tr><th>Check</th><th>Estado</th><th>Sev.</th><th>Detalle</th></tr>{hdr_rows}</table></div>' if hdr_rows else ''}
 {f'<div class="card">{git_html}</div>' if git_html else ''}
 <div class="card"><h2>Recomendaciones</h2><pre>{recs}</pre></div>

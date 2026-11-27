@@ -62,10 +62,12 @@ class _FakeLLM(OfflineProvider):
 
 
 def test_llm_respuesta_valida_se_usa():
-    f = _finding(".env", "DB_PASSWORD=x")
-    prov = _FakeLLM('{"severidad": "alta", "secretos": ["db"], "motivo": "config"}')
+    # Contenido sin secretos: la decision del LLM se respeta tal cual
+    f = _finding("config.json", '{"debug": true, "feature_flags": ["beta"]}')
+    prov = _FakeLLM('{"severidad": "alta", "secretos": [], "motivo": "config"}')
     triage_mod.triage([f], prov)
     assert f.severity == "alta"
+    assert f.ai_source == "llm"
 
 
 def test_llm_respuesta_corrupta_cae_a_offline_sin_romper():

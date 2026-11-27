@@ -29,6 +29,7 @@ class Finding:
     category: str = "archivo_expuesto"
     severity: str = "info"      # lo fija despues el triage
     ai_notes: str = ""
+    ai_source: str = ""         # "reglas" | "llm" | "llm+guardarrail"
 
     def to_dict(self) -> dict:
         d = self.__dict__.copy()

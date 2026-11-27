@@ -166,3 +166,46 @@ def get_provider(mode: str = "auto") -> AIProvider:
     if ollama.available():
         return ollama
     return OfflineProvider()
+
+
+class AuditedProvider(AIProvider):
+    """Envoltorio que registra cada llamada al LLM en un archivo JSONL.
+
+    Permite comprobar a posteriori EXACTAMENTE que datos salieron de la maquina
+    (ya redactados) y que devolvio el modelo. Es la evidencia de la minimizacion
+    de datos y facilita detectar respuestas anomalas (p. ej. prompt injection).
+    """
+
+    def __init__(self, inner: AIProvider, log_path: str):
+        self.inner = inner
+        self.log_path = log_path
+        self.name = inner.name
+        self.is_llm = inner.is_llm
+        self.calls = 0
+        self.failures = 0
+
+    def available(self) -> bool:
+        return self.inner.available()
+
+    def complete(self, system: str, user: str) -> Optional[str]:
+        import time
+        t0 = time.perf_counter()
+        out = self.inner.complete(system, user)
+        self.calls += 1
+        if out is None:
+            self.failures += 1
+        entry = {
+            "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "proveedor": self.inner.name,
+            "modelo": getattr(self.inner, "model", None),
+            "externo": isinstance(self.inner, ApiProvider),
+            "latencia_s": round(time.perf_counter() - t0, 2),
+            "system": system,
+            "enviado": user,
+            "respuesta": (out or "")[:2000],
+            "ok": out is not None,
+        }
+        os.makedirs(os.path.dirname(self.log_path) or ".", exist_ok=True)
+        with open(self.log_path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        return out

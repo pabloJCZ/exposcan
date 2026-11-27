@@ -24,7 +24,7 @@ from .core.enumerator import Enumerator, load_wordlist
 from .core.validator import build_baseline
 from .core.git_dumper import GitDumper, is_git_exposed
 from .core.headers import check_headers
-from .ai.provider import get_provider
+from .ai.provider import AuditedProvider, get_provider
 from .ai import triage as triage_mod
 from .ai import expansion as expansion_mod
 from .ai import report_ai
@@ -89,7 +89,18 @@ def run(args) -> int:
 
     # 4. Proveedor de IA
     provider = get_provider(args.ai)
-    log(f"[*] Motor IA: {provider.name}", quiet)
+    if args.ai in ("ollama", "api") and not provider.is_llm:
+        log(f"[!] Se pidio --ai {args.ai} pero no esta disponible: se usa offline", quiet)
+    if provider.is_llm:
+        audit_path = os.path.join(args.output, "ai_audit.jsonl")
+        if os.path.exists(audit_path):
+            os.remove(audit_path)
+        provider = AuditedProvider(provider, audit_path)
+        extra = " (EXTERNO: se envian fragmentos redactados)" if provider.name == "api" else " (local)"
+        log(f"[*] Motor IA: {provider.name} / {getattr(provider.inner, 'model', '')}{extra}", quiet)
+        log(f"    auditoria de prompts: {audit_path}", quiet)
+    else:
+        log(f"[*] Motor IA: {provider.name} (reglas deterministas, sin envio de datos)", quiet)
 
     # 5. Triage
     log("[*] Triage de hallazgos...", quiet)
@@ -127,7 +138,11 @@ def run(args) -> int:
     # 8. Recomendaciones + informe
     log("[*] Generando recomendaciones e informe...", quiet)
     recommendations = report_ai.build_recommendations(findings, provider)
-    meta = {"ai_mode": provider.name, "wordlist": args.wordlist,
+    meta = {"ai_mode": provider.name,
+            "ai_model": getattr(getattr(provider, "inner", provider), "model", None),
+            "ai_llamadas": getattr(provider, "calls", 0),
+            "ai_fallos": getattr(provider, "failures", 0),
+            "wordlist": args.wordlist,
             "duracion_s": round(time.perf_counter() - t0, 2)}
     payload = builder.build_payload(args.url, findings, headers_report,
                                     git_result, recommendations, meta)
