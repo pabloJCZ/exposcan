@@ -22,6 +22,7 @@ from .config import load_dotenv
 from .core.http_client import HttpClient
 from .core.enumerator import Enumerator, load_wordlist
 from .core.validator import build_baseline
+from .core.scope import classify_target
 from .core.git_dumper import GitDumper, is_git_exposed
 from .core.headers import check_headers
 from .ai.provider import AuditedProvider, get_provider
@@ -52,6 +53,14 @@ def run(args) -> int:
     if not quiet:
         print(BANNER)
     log(f"[*] Objetivo: {args.url}", quiet)
+    local, why = classify_target(args.url)
+    if not local and not args.autorizado:
+        print(f"[x] Objetivo fuera del alcance por defecto: {why}.\n"
+              "    Solo se escanean sin confirmacion objetivos locales o de laboratorio.\n"
+              "    Si tienes AUTORIZACION ESCRITA del propietario, repite con --autorizado.",
+              file=sys.stderr)
+        return 3
+    log(f"    alcance: {why}" + (" [autorizacion declarada]" if not local else ""), quiet)
 
     client = HttpClient(timeout=args.timeout, verify_tls=not args.insecure,
                         delay=args.delay)
@@ -138,7 +147,8 @@ def run(args) -> int:
     # 8. Recomendaciones + informe
     log("[*] Generando recomendaciones e informe...", quiet)
     recommendations = report_ai.build_recommendations(findings, provider)
-    meta = {"ai_mode": provider.name,
+    meta = {"alcance": why, "autorizacion_declarada": bool(args.autorizado),
+            "ai_mode": provider.name,
             "ai_model": getattr(getattr(provider, "inner", provider), "model", None),
             "ai_llamadas": getattr(provider, "calls", 0),
             "ai_fallos": getattr(provider, "failures", 0),
@@ -176,6 +186,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Archivo .env con la configuracion de IA (por defecto ./.env)")
     p.add_argument("--max-iter", type=int, default=2,
                    help="Iteraciones maximas de expansion adaptativa")
+    p.add_argument("--autorizado", action="store_true",
+                   help="Declaro tener autorizacion escrita para un objetivo publico")
     p.add_argument("--insecure", action="store_true", help="No verificar certificado TLS")
     p.add_argument("--no-git", action="store_true", help="Desactivar modulo .git")
     p.add_argument("--no-headers", action="store_true", help="Desactivar modulo cabeceras/TLS")
