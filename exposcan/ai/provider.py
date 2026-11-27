@@ -25,6 +25,8 @@ import os
 import urllib.request
 from typing import Optional
 
+from ..config import ai_timeout
+
 
 class AIProvider:
     name = "base"
@@ -72,7 +74,7 @@ class OllamaProvider(AIProvider):
                                      data=payload,
                                      headers={"Content-Type": "application/json"})
         try:
-            with urllib.request.urlopen(req, timeout=60) as resp:
+            with urllib.request.urlopen(req, timeout=ai_timeout()) as resp:
                 data = json.loads(resp.read())
                 return data.get("response")
         except Exception:
@@ -114,7 +116,7 @@ class ApiProvider(AIProvider):
             headers={"content-type": "application/json",
                      "x-api-key": self.api_key,
                      "anthropic-version": "2023-06-01"})
-        with urllib.request.urlopen(req, timeout=60) as resp:
+        with urllib.request.urlopen(req, timeout=ai_timeout()) as resp:
             data = json.loads(resp.read())
             return "".join(b.get("text", "") for b in data.get("content", []))
 
@@ -128,7 +130,7 @@ class ApiProvider(AIProvider):
             "https://api.openai.com/v1/chat/completions", data=body,
             headers={"content-type": "application/json",
                      "authorization": f"Bearer {self.api_key}"})
-        with urllib.request.urlopen(req, timeout=60) as resp:
+        with urllib.request.urlopen(req, timeout=ai_timeout()) as resp:
             data = json.loads(resp.read())
             return data["choices"][0]["message"]["content"]
 
@@ -144,17 +146,23 @@ def get_provider(mode: str = "auto") -> AIProvider:
     if mode == "offline":
         return OfflineProvider()
     if mode == "ollama":
-        p = OllamaProvider(model=os.environ.get("EXPOSCAN_AI_MODEL", "llama3.1"))
+        p = OllamaProvider(model=os.environ.get("EXPOSCAN_AI_MODEL", "llama3.1"),
+                           host=os.environ.get("EXPOSCAN_OLLAMA_HOST",
+                                               "http://localhost:11434"))
         return p if p.available() else OfflineProvider()
     if mode == "api":
         p = ApiProvider(provider=os.environ.get("EXPOSCAN_AI_PROVIDER", "anthropic"),
                         model=os.environ.get("EXPOSCAN_AI_MODEL"))
         return p if p.available() else OfflineProvider()
-    # auto
-    api = ApiProvider()
+    # auto: respeta EXPOSCAN_AI_PROVIDER / EXPOSCAN_AI_MODEL igual que los
+    # modos explicitos (en la v1.0 'auto' los ignoraba).
+    api = ApiProvider(provider=os.environ.get("EXPOSCAN_AI_PROVIDER", "anthropic"),
+                      model=os.environ.get("EXPOSCAN_AI_MODEL"))
     if api.available():
         return api
-    ollama = OllamaProvider()
+    ollama = OllamaProvider(model=os.environ.get("EXPOSCAN_AI_MODEL", "llama3.1"),
+                            host=os.environ.get("EXPOSCAN_OLLAMA_HOST",
+                                                "http://localhost:11434"))
     if ollama.available():
         return ollama
     return OfflineProvider()

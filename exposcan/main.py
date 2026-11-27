@@ -18,6 +18,7 @@ import os
 import sys
 import time
 
+from .config import load_dotenv
 from .core.http_client import HttpClient
 from .core.enumerator import Enumerator, load_wordlist
 from .core.validator import build_baseline
@@ -153,9 +154,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("-t", "--threads", type=int, default=20, help="Hilos concurrentes")
     p.add_argument("--timeout", type=float, default=8.0, help="Timeout por peticion (s)")
     p.add_argument("--delay", type=float, default=0.0, help="Pausa entre peticiones (s)")
-    p.add_argument("--ai", default="auto",
+    p.add_argument("--ai", default=None,
                    choices=["auto", "offline", "ollama", "api"],
-                   help="Motor de IA a usar")
+                   help="Motor de IA a usar (por defecto EXPOSCAN_AI_MODE o 'auto')")
+    p.add_argument("--env-file", default=".env",
+                   help="Archivo .env con la configuracion de IA (por defecto ./.env)")
     p.add_argument("--max-iter", type=int, default=2,
                    help="Iteraciones maximas de expansion adaptativa")
     p.add_argument("--insecure", action="store_true", help="No verificar certificado TLS")
@@ -168,6 +171,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
+    load_dotenv(args.env_file)
+    if args.ai is None:
+        args.ai = os.environ.get("EXPOSCAN_AI_MODE", "auto")
+        if args.ai not in ("auto", "offline", "ollama", "api"):
+            print(f"[x] EXPOSCAN_AI_MODE no valido: {args.ai}", file=sys.stderr)
+            return 2
     if not args.url.startswith(("http://", "https://")):
         print("[x] La URL debe empezar por http:// o https://", file=sys.stderr)
         return 2
