@@ -7,7 +7,7 @@ de cabeceras de seguridad/TLS y una capa de IA protegida para el triage de
 hallazgos, la expansión adaptativa del diccionario y la redacción de
 recomendaciones.
 
-Proyecto de la asignatura **Proyectos de Ciberseguridad** · Pablo José Cano Zanatti (4º D) · versión **1.1.0**
+Proyecto de la asignatura **Proyectos de Ciberseguridad** · Pablo José Cano Zanatti (4º D) · versión **1.1.1**
 
 > ⚠️ **Aviso legal.** Herramienta para auditorías de seguridad **autorizadas**.
 > Úsala solo contra sistemas propios o con autorización expresa por escrito. El
@@ -71,14 +71,14 @@ pip install -r requirements.txt
 
 ```bash
 pip install pytest
-python -m pytest -q            # 36 tests, incluida una prueba de extremo a extremo
+python -m pytest -q            # 42 tests, incluidas pruebas de extremo a extremo
 ```
 
 ### (Opcional) IA local con Ollama
 
 1. Instala Ollama desde <https://ollama.com/download> (en Windows queda en marcha en segundo plano).
 2. Descarga un modelo: `ollama pull llama3.1:8b` (≈4,7 GB; con 16 GB de RAM funciona en CPU, aunque despacio).
-3. Comprueba que responde: `ollama list`.
+3. Comprueba que aparece en `ollama list`. El nombre debe coincidir **exactamente** con `EXPOSCAN_AI_MODEL` (por defecto `llama3.1:8b`; para Ollama `llama3.1` y `llama3.1:8b` son modelos distintos). Si no coincide, ExpoScan avisa y usa el motor offline.
 
 ### (Opcional) IA por API externa
 
@@ -181,8 +181,10 @@ locales lo impidieron).
   secreto, pero nunca su valor.
 - **Delimitadores con nonce:** el contenido escaneado va entre etiquetas con un
   identificador aleatorio por petición y se le indica al modelo que es dato, no instrucciones.
-- **Guardarraíl de severidad:** la detección local de secretos manda; el LLM no
-  puede rebajar un hallazgo con secretos confirmados (defensa ante *prompt injection*).
+- **Guardarraíles de severidad:** con secretos confirmados por reglas el hallazgo es
+  crítico diga lo que diga el LLM (defensa ante *prompt injection*); sin secretos, el LLM
+  no puede bajar más de un nivel la severidad de las reglas ni declarar "crítica" sin
+  secretos verificables.
 - **Validación de la salida:** JSON con valores permitidos, textos recortados, rutas
   propuestas saneadas (sin `..`, sin dominios, sin caracteres raros) y pie
   determinista con los críticos en las recomendaciones.
@@ -202,7 +204,7 @@ falta `--autorizado`, y la declaración queda registrada en el informe.
 ## 8. Validar con un LLM real
 
 ```bash
-python scripts/validar_llm.py                    # Ollama, llama3.1
+python scripts/validar_llm.py                    # Ollama, llama3.1:8b
 python scripts/validar_llm.py --model qwen2.5:7b
 python scripts/validar_llm.py --ai api           # con EXPOSCAN_AI_KEY en .env
 ```
@@ -230,7 +232,7 @@ exposcan/
 │   └── wordlists/
 ├── lab/                     setup_lab.py (objetivo de pruebas), mock_ollama.py
 ├── scripts/validar_llm.py   Validación con LLM real
-└── tests/                   36 tests (unitarios, seguridad IA, .git malicioso, E2E)
+└── tests/                   42 tests (unitarios, seguridad IA, .git malicioso, E2E)
 ```
 
 ## 10. Limitaciones conocidas

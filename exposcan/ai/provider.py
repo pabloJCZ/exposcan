@@ -48,20 +48,48 @@ class OfflineProvider(AIProvider):
         return None
 
 
+DEFAULT_OLLAMA_MODEL = "llama3.1:8b"
+
+
+def _model_names_match(wanted: str, installed: str) -> bool:
+    """Ollama trata 'llama3.1' como 'llama3.1:latest', distinto de 'llama3.1:8b'."""
+    if ":" not in wanted:
+        wanted += ":latest"
+    if ":" not in installed:
+        installed += ":latest"
+    return wanted == installed
+
+
 class OllamaProvider(AIProvider):
     name = "ollama"
     is_llm = True
 
-    def __init__(self, model: str = "llama3.1", host: str = "http://localhost:11434"):
+    def __init__(self, model: str = DEFAULT_OLLAMA_MODEL, host: str = "http://localhost:11434"):
         self.model = model
         self.host = host.rstrip("/")
+        self.last_error: Optional[str] = None
+        self.installed: list = []
 
     def available(self) -> bool:
+        """Disponible solo si Ollama responde Y el modelo pedido esta instalado.
+
+        En la v1.1 bastaba con que respondiera /api/tags: la validacion con un
+        modelo real mostro 14 de 14 llamadas fallidas porque se pedia
+        'llama3.1' y estaba instalado 'llama3.1:8b'.
+        """
         try:
-            with urllib.request.urlopen(f"{self.host}/api/tags", timeout=3):
-                return True
-        except Exception:
+            with urllib.request.urlopen(f"{self.host}/api/tags", timeout=3) as resp:
+                data = json.loads(resp.read() or b"{}")
+        except Exception as exc:
+            self.last_error = f"Ollama no responde en {self.host}: {exc}"
             return False
+        self.installed = [m.get("name", "") for m in data.get("models", [])]
+        if any(_model_names_match(self.model, n) for n in self.installed):
+            return True
+        self.last_error = (f"el modelo '{self.model}' no esta instalado en Ollama "
+                           f"(instalados: {', '.join(self.installed) or 'ninguno'}). "
+                           f"Ejecuta: ollama pull {self.model}")
+        return False
 
     def complete(self, system: str, user: str) -> Optional[str]:
         payload = json.dumps({
@@ -76,8 +104,10 @@ class OllamaProvider(AIProvider):
         try:
             with urllib.request.urlopen(req, timeout=ai_timeout()) as resp:
                 data = json.loads(resp.read())
+                self.last_error = None
                 return data.get("response")
-        except Exception:
+        except Exception as exc:
+            self.last_error = f"{type(exc).__name__}: {exc}"[:300]
             return None
 
 
@@ -146,21 +176,29 @@ def get_provider(mode: str = "auto") -> AIProvider:
     if mode == "offline":
         return OfflineProvider()
     if mode == "ollama":
-        p = OllamaProvider(model=os.environ.get("EXPOSCAN_AI_MODEL", "llama3.1"),
+        p = OllamaProvider(model=os.environ.get("EXPOSCAN_AI_MODEL", DEFAULT_OLLAMA_MODEL),
                            host=os.environ.get("EXPOSCAN_OLLAMA_HOST",
                                                "http://localhost:11434"))
-        return p if p.available() else OfflineProvider()
+        if p.available():
+            return p
+        off = OfflineProvider()
+        off.reason = p.last_error
+        return off
     if mode == "api":
         p = ApiProvider(provider=os.environ.get("EXPOSCAN_AI_PROVIDER", "anthropic"),
                         model=os.environ.get("EXPOSCAN_AI_MODEL"))
-        return p if p.available() else OfflineProvider()
+        if p.available():
+            return p
+        off = OfflineProvider()
+        off.reason = "falta EXPOSCAN_AI_KEY (en el entorno o en .env)"
+        return off
     # auto: respeta EXPOSCAN_AI_PROVIDER / EXPOSCAN_AI_MODEL igual que los
     # modos explicitos (en la v1.0 'auto' los ignoraba).
     api = ApiProvider(provider=os.environ.get("EXPOSCAN_AI_PROVIDER", "anthropic"),
                       model=os.environ.get("EXPOSCAN_AI_MODEL"))
     if api.available():
         return api
-    ollama = OllamaProvider(model=os.environ.get("EXPOSCAN_AI_MODEL", "llama3.1"),
+    ollama = OllamaProvider(model=os.environ.get("EXPOSCAN_AI_MODEL", DEFAULT_OLLAMA_MODEL),
                             host=os.environ.get("EXPOSCAN_OLLAMA_HOST",
                                                 "http://localhost:11434"))
     if ollama.available():
@@ -204,6 +242,7 @@ class AuditedProvider(AIProvider):
             "enviado": user,
             "respuesta": (out or "")[:2000],
             "ok": out is not None,
+            "error": None if out is not None else getattr(self.inner, "last_error", None),
         }
         os.makedirs(os.path.dirname(self.log_path) or ".", exist_ok=True)
         with open(self.log_path, "a", encoding="utf-8") as fh:

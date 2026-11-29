@@ -73,7 +73,10 @@ class H(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/api/tags":
-            return self._json(200, {"models": [{"name": "mock:latest"}]})
+            # Anuncia los nombres habituales para que el plan B de la demo
+            # funcione sin cambiar EXPOSCAN_AI_MODEL.
+            return self._json(200, {"models": [{"name": n} for n in (
+                "mock:latest", "llama3.1:8b", "llama3.1:latest", "llama3.2:3b")]})
         self._json(404, {})
 
     def do_POST(self):

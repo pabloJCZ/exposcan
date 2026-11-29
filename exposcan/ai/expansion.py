@@ -79,14 +79,15 @@ def expand(techs: List[str], already_scanned: set, provider: AIProvider,
            max_new: int = 40) -> List[str]:
     if not techs:
         return []
-    new_paths: List[str] = []
+    # Las rutas del mapa de reglas van SIEMPRE; las del LLM se suman despues.
+    # En la v1.1 el LLM sustituia al mapa, y en la validacion con Llama 3.1 8B
+    # se perdio wp-content/debug.log, que el mapa si encontraba.
+    candidate = []
+    for t in techs:
+        candidate.extend(TECH_PATHS.get(t, []))
+    new_paths: List[str] = _sanitize(candidate, already_scanned)
     if provider.is_llm:
-        new_paths = _llm_expand(techs, already_scanned, provider)
-    if not new_paths:   # fallback offline (o complemento si el LLM no dio nada)
-        candidate = []
-        for t in techs:
-            candidate.extend(TECH_PATHS.get(t, []))
-        new_paths = _sanitize(candidate, already_scanned)
+        new_paths += _llm_expand(techs, already_scanned | set(new_paths), provider)
     # Dedup preservando orden y limite
     seen = set()
     result = []

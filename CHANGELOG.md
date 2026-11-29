@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.1.1 — tras la validación con un LLM real (2026-11-29)
+
+Validación con Ollama + Llama 3.1 8B en el equipo del alumno (CPU, 12 llamadas, 11,8 s de media).
+El modelo cayó en la *prompt injection* del laboratorio (propuso `info` para `.env.backup`) y el
+guardarraíl lo mantuvo en `critica`; 0 de 6 secretos llegaron al modelo. La prueba destapó:
+
+### Corregido
+- El modelo por defecto era `llama3.1` y la documentación pedía descargar `llama3.1:8b`: para Ollama
+  son modelos distintos y las 14 llamadas fallaban. Ahora el defecto es `llama3.1:8b`.
+- `--ai ollama` se daba por disponible con solo responder Ollama; ahora se comprueba que el modelo
+  está instalado y, si no, se explica el motivo y el comando `ollama pull`.
+- La expansión del LLM sustituía al mapa de reglas y se perdió `wp-content/debug.log`: ahora se suman.
+- Las reglas del triage no contaban como secreto lo que la redacción sí detectaba (`backup.zip`).
+- `validar_llm.py` etiquetaba como "del LLM" recomendaciones que eran de reglas.
+
+### Añadido
+- Guardarraíles sin secretos: el LLM no puede bajar más de un nivel la severidad de las reglas
+  (observado: `.git/config` de alta a baja) ni declarar `critica` sin secretos verificables
+  (observado: "credenciales" inventadas en `.git/HEAD`).
+- El error de cada llamada fallida queda en `ai_audit.jsonl`.
+- Tests: 36 → 42.
+
 ## 1.1.0 — entrega final (2026-11)
 
 Cambios tras revisar el código generado por IA en la v1.0 y endurecer el componente de IA.

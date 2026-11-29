@@ -18,7 +18,7 @@ from typing import List
 
 from ..core.enumerator import Finding
 from .provider import AIProvider
-from .sanitize import entropy as _entropy, prepare_for_llm
+from .sanitize import entropy as _entropy, prepare_for_llm, redact as _redact
 
 # --- Deteccion de secretos por patrones (ruta offline y verificacion) ---
 SECRET_PATTERNS = {
@@ -51,6 +51,11 @@ def _detect_secrets(text: str) -> List[str]:
         if _entropy(token) > 4.0:
             found.append("cadena de alta entropia (posible secreto)")
             break
+    # Tambien lo que detecta la redaccion: asi un secreto que no se envia al
+    # LLM por considerarse secreto cuenta igualmente como secreto en el triage
+    # (antes, $pass='...' dentro de backup.zip se redactaba pero no se contaba).
+    _, kinds = _redact(text)
+    found.extend(k for k in kinds if k != "cadena de alta entropia")
     return sorted(set(found))
 
 
@@ -82,6 +87,7 @@ def _offline_triage(f: Finding) -> None:
 
 
 SEV_RANK = {"critica": 4, "alta": 3, "media": 2, "baja": 1, "info": 0}
+RANK_SEV = {v: k for k, v in SEV_RANK.items()}
 
 
 def _llm_triage(f: Finding, provider: AIProvider) -> bool:
@@ -118,14 +124,36 @@ def _llm_triage(f: Finding, provider: AIProvider) -> bool:
                        if isinstance(x, (str, int, float))][:10]
         motivo = str(data.get("motivo", ""))[:300]
         f.ai_source = "llm"
+        base = SEVERITY_BY_CATEGORY.get(f.category, "media")
         if local_secrets and SEV_RANK[sev] < SEV_RANK["critica"]:
+            # 1) Secretos confirmados por reglas: siempre critica.
             f.ai_source = "llm+guardarrail"
             motivo = (f"[guardarrail: el modelo propuso '{sev}', pero las reglas "
                       f"locales confirman secretos] " + motivo)
             sev = "critica"
+        elif not local_secrets and SEV_RANK[sev] < SEV_RANK[base] - 1:
+            # 2) Sin secretos: el modelo puede matizar, pero no bajar mas de un
+            #    nivel respecto a la severidad base de las reglas. Con Llama 3.1
+            #    8B se observo .git/config rebajado de 'alta' a 'baja'.
+            capped = RANK_SEV[SEV_RANK[base] - 1]
+            f.ai_source = "llm+guardarrail"
+            motivo = (f"[guardarrail: el modelo propuso '{sev}'; maximo un nivel "
+                      f"por debajo de '{base}'] " + motivo)
+            sev = capped
+        elif not local_secrets and sev == "critica":
+            # 3) 'critica' exige secretos verificados. El modelo real afirmo ver
+            #    "credenciales" en .git/HEAD, que no las contiene (alucinacion).
+            f.ai_source = "llm+guardarrail"
+            motivo = ("[guardarrail: el modelo propuso 'critica' sin secretos "
+                      "verificables por reglas; se deja en 'alta'] " + motivo)
+            sev = "alta"
         f.severity = sev
-        todos = sorted(set(local_secrets) | set(llm_secrets))
-        f.ai_notes = (("Secretos: " + ", ".join(todos) + ". ") if todos else "") + motivo
+        notas = ""
+        if local_secrets:
+            notas = "Secretos: " + ", ".join(sorted(set(local_secrets) | set(llm_secrets))) + ". "
+        elif llm_secrets:
+            notas = "El modelo menciona (sin verificar): " + ", ".join(llm_secrets) + ". "
+        f.ai_notes = notas + motivo
         return True
     except Exception:
         return False

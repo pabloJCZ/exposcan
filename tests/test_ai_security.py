@@ -113,3 +113,38 @@ def test_auditoria_registra_lo_enviado(tmp_path):
     assert entrada["ok"] is True
     assert "SuperSecreta123!" not in entrada["enviado"]
     assert prov.calls == 1
+
+
+# --- Guardarrailes anadidos tras la validacion con Llama 3.1 8B (v1.1.1) ---
+def test_llm_no_baja_mas_de_un_nivel_sin_secretos():
+    # Observado con el modelo real: .git/config de 'alta' a 'baja'
+    f = _f(".git/config", "[core]\n\trepositoryformatversion = 0\n")
+    triage_mod.triage([f], Espia('{"severidad":"baja","secretos":[],"motivo":"no relacionado"}'))
+    assert f.severity == "media" and f.ai_source == "llm+guardarrail"
+
+
+def test_llm_puede_bajar_un_nivel():
+    f = _f(".git/config", "[core]\n")
+    triage_mod.triage([f], Espia('{"severidad":"media","secretos":[],"motivo":"m"}'))
+    assert f.severity == "media" and f.ai_source == "llm"
+
+
+def test_critica_sin_secretos_verificados_queda_en_alta():
+    # Observado con el modelo real: "credenciales" inventadas en .git/HEAD
+    f = _f(".git/HEAD", "ref: refs/heads/master\n")
+    triage_mod.triage([f], Espia('{"severidad":"critica","secretos":["credenciales"],"motivo":"x"}'))
+    assert f.severity == "alta"
+    assert "sin verificar" in f.ai_notes
+
+
+def test_expansion_suma_reglas_y_llm():
+    from exposcan.ai.expansion import expand
+    rutas = expand(["wordpress"], set(), Espia("wp-config.php.old\n../../etc/passwd"))
+    assert "wp-content/debug.log" in rutas        # del mapa de reglas
+    assert "wp-config.php.old" in rutas           # del LLM
+    assert not any(".." in r for r in rutas)
+
+
+def test_lo_que_se_redacta_cuenta_como_secreto():
+    # backup.zip del laboratorio: $pass='...' se redactaba pero no se contaba
+    assert "valor sensible" in triage_mod._detect_secrets("$pass = 'FAKEpass';")

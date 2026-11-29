@@ -99,7 +99,8 @@ def run(args) -> int:
     # 4. Proveedor de IA
     provider = get_provider(args.ai)
     if args.ai in ("ollama", "api") and not provider.is_llm:
-        log(f"[!] Se pidio --ai {args.ai} pero no esta disponible: se usa offline", quiet)
+        motivo = getattr(provider, "reason", None) or "no disponible"
+        log(f"[!] Se pidio --ai {args.ai} pero {motivo}. Se usa el motor offline.", quiet)
     if provider.is_llm:
         audit_path = os.path.join(args.output, "ai_audit.jsonl")
         if os.path.exists(audit_path):

@@ -81,3 +81,12 @@ def test_e2e_llm_manipulado_no_rebaja_ni_recibe_secretos(entorno, tmp_path, monk
         assert s not in enviado
     rutas = {h["path"] for h in d["hallazgos"]}
     assert not any(".." in r or "://" in r for r in rutas)
+
+
+def test_ollama_sin_el_modelo_instalado_no_se_da_por_disponible(entorno):
+    from exposcan.ai.provider import OllamaProvider
+    _, llm_port = entorno
+    p = OllamaProvider(model="modelo-que-no-existe:7b", host=f"http://127.0.0.1:{llm_port}")
+    assert not p.available()
+    assert "ollama pull modelo-que-no-existe:7b" in p.last_error
+    assert OllamaProvider(model="llama3.1:8b", host=f"http://127.0.0.1:{llm_port}").available()

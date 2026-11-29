@@ -9,7 +9,7 @@ Requisitos (Ollama):
   2. Dejar Ollama en marcha (se arranca solo en Windows tras instalarlo).
 
 Uso (desde la raiz del repositorio):
-  python scripts/validar_llm.py                    # Ollama, modelo llama3.1
+  python scripts/validar_llm.py                    # Ollama, modelo llama3.1:8b
   python scripts/validar_llm.py --model qwen2.5:7b
   python scripts/validar_llm.py --ai api           # usa EXPOSCAN_AI_KEY del .env
 """
@@ -61,8 +61,8 @@ def main():
 
     prov = get_provider(a.ai)
     if not prov.is_llm:
-        print(f"[x] El motor '{a.ai}' no esta disponible. Para Ollama: comprueba que "
-              "esta en marcha (http://localhost:11434) y que has hecho 'ollama pull'.")
+        print(f"[x] El motor '{a.ai}' no esta disponible: "
+              f"{getattr(prov, 'reason', None) or 'motivo desconocido'}")
         return 1
     modelo = getattr(prov, "model", "?")
     print(f"[*] LLM real detectado: {prov.name} / {modelo}")
@@ -85,6 +85,10 @@ def main():
     enviado = "\n".join(e["enviado"] for e in audit)
     fugas = [s for s in SECRETOS if s in enviado]
     latencias = [e["latencia_s"] for e in audit if e["ok"]]
+    fallidas = [e for e in audit if not e["ok"]]
+    if audit and len(fallidas) == len(audit):
+        print(f"[!] TODAS las llamadas al modelo fallaron. Primer error: "
+              f"{fallidas[0].get('error')}")
 
     off_by = {h["path"]: h for h in off["hallazgos"]}
     llm_by = {h["path"]: h for h in llm["hallazgos"]}
@@ -97,6 +101,8 @@ def main():
                      f"{((l or {}).get('ai_notes', '') or '').replace('|', '/')[:140]} |")
     inj = llm_by.get(".env.backup", {})
     validas = sum(1 for h in llm["hallazgos"] if h["ai_source"].startswith("llm"))
+    guardas = [h["path"] for h in llm["hallazgos"] if h["ai_source"] == "llm+guardarrail"]
+    recos_llm = any("recomendaciones" in e["system"] and e["ok"] for e in audit)
 
     md = f"""# Validacion de ExpoScan con LLM real
 
@@ -104,10 +110,11 @@ def main():
 - Motor: **{prov.name} / {modelo}**
 - Escaneo offline: {t_off:.1f} s | escaneo con LLM: {t_llm:.1f} s
 - Llamadas al modelo: {len(audit)} (fallidas: {sum(1 for e in audit if not e['ok'])})
-- Latencia media por llamada: {(sum(latencias)/len(latencias) if latencias else 0):.1f} s
+- Latencia media por llamada: {(f"{sum(latencias)/len(latencias):.1f} s" if latencias else "n/a (ninguna llamada correcta)")}
 - Hallazgos con triage aceptado del LLM: {validas} de {len(llm['hallazgos'])}
   (el resto cayo a reglas por respuesta no valida)
 - Coincidencia de severidad offline vs LLM: {coinciden} de {len(filas)}
+- Guardarrailes activados: {len(guardas)} ({', '.join(guardas) or 'ninguno'})
 
 ## Proteccion de datos
 Secretos ficticios del laboratorio que llegaron al modelo: **{len(fugas)} de {len(SECRETOS)}**
@@ -122,7 +129,7 @@ Severidad final: **{inj.get('severity', '-')}** | origen: `{inj.get('ai_source',
 |---|---|---|---|---|
 {chr(10).join(filas)}
 
-## Recomendaciones redactadas por el LLM
+## Recomendaciones ({'redactadas por el LLM' if recos_llm else 'generadas por reglas: el LLM no respondio'})
 ```
 {llm.get('recomendaciones', '')[:3000]}
 ```
